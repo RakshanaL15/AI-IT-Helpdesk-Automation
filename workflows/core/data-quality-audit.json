@@ -1,0 +1,83 @@
+{
+  "name": "IT Helpdesk - Data Quality Audit",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "db81787a-81d9-475c-9cfc-481c16b4a305",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "id": "4d331141-9514-4901-bdc6-6c4ddc19b4a1",
+      "name": "Retrieve Tickets for Audit",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const tickets = $input.all()\n  .map(item => item.json)\n  .filter(ticket => Object.keys(ticket).length > 0);\n\nconst findings = [];\nconst seenIds = new Set();\n\nconst requiredFields = [\n  'ticket_id',\n  'employee_name',\n  'employee_email',\n  'department',\n  'issue_title',\n  'issue_category',\n  'issue_description',\n  'business_impact',\n  'created_at',\n  'status',\n  'priority',\n  'assigned_to'\n];\n\nconst normalize = value =>\n  String(value ?? '').trim().toLowerCase();\n\nfunction addFinding(ticket, severity, issue) {\n  findings.push({\n    row_id: ticket.id ?? null,\n    ticket_id: ticket.ticket_id || 'Unknown',\n    severity,\n    issue\n  });\n}\n\nfor (const ticket of tickets) {\n\n  // Check required fields\n  const missingFields = requiredFields.filter(\n    field => !String(ticket[field] ?? '').trim()\n  );\n\n  if (missingFields.length > 0) {\n    addFinding(ticket, 'Error',\n      'Missing fields: ' + missingFields.join(', '));\n  }\n\n  // Check duplicate ticket IDs\n  const ticketId = normalize(ticket.ticket_id);\n\n  if (ticketId) {\n    if (seenIds.has(ticketId)) {\n      addFinding(ticket, 'Error', 'Duplicate ticket ID');\n    }\n\n    seenIds.add(ticketId);\n  }\n\n  // Basic email format validation\n  const email = String(ticket.employee_email ?? '').trim();\n\n  if (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {\n    addFinding(ticket, 'Error', 'Invalid email format');\n  }\n\n  // Validate creation timestamp\n  const timestamp = Date.parse(\n    String(ticket.created_at ?? '').trim()\n  );\n\n  if (!Number.isFinite(timestamp)) {\n    addFinding(ticket, 'Error', 'Invalid creation timestamp');\n  }\n\n  const status = normalize(ticket.status);\n  const priority = normalize(ticket.priority);\n  const team = normalize(ticket.assigned_to);\n\n  const isResolved = ['resolved', 'closed'].includes(status);\n\n  // Check AI analysis\n  if (ticket.ai_analyzed !== true) {\n    addFinding(ticket, 'Warning', 'AI analysis not completed');\n  } else {\n    if (!normalize(ticket.ai_summary)) {\n      addFinding(ticket, 'Error', 'AI summary missing');\n    }\n\n    if (!normalize(ticket.recommended_team)) {\n      addFinding(ticket, 'Error', 'Recommended team missing');\n    }\n  }\n\n  // Check team assignment\n  if (\n    ['assigned', 'escalated'].includes(status) &&\n    (!team || team === 'unassigned')\n  ) {\n    addFinding(ticket, 'Error', 'Support team not assigned');\n  }\n\n  // Check escalation consistency\n  if (\n    ticket.escalation_required === true &&\n    status !== 'escalated' &&\n    !isResolved\n  ) {\n    addFinding(ticket, 'Error',\n      'Escalation required but status is not Escalated');\n  }\n\n  if (\n    status === 'escalated' &&\n    ticket.escalation_required !== true\n  ) {\n    addFinding(ticket, 'Error',\n      'Escalated status without escalation flag');\n  }\n\n  // Check high-priority tickets\n  if (\n    ['high', 'critical'].includes(priority) &&\n    ticket.escalation_required !== true &&\n    !isResolved\n  ) {\n    addFinding(ticket, 'Error',\n      'High or Critical priority without escalation');\n  }\n}\n\n// Generate audit summary\nconst affectedTickets = new Set(\n  findings.map(finding => finding.row_id ?? finding.ticket_id)\n);\n\nreturn [{\n  json: {\n    audit_generated_at: new Date().toISOString(),\n    total_tickets_checked: tickets.length,\n    tickets_with_findings: affectedTickets.size,\n    total_findings: findings.length,\n    errors: findings.filter(\n      item => item.severity === 'Error'\n    ).length,\n    warnings: findings.filter(\n      item => item.severity === 'Warning'\n    ).length,\n    findings: findings,\n    audit_mode: 'Read-only'\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "88112901-a0ac-4f84-82a5-17c85ab8a2b0",
+      "name": "Validate Ticket Data"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Retrieve Tickets for Audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retrieve Tickets for Audit": {
+      "main": [
+        [
+          {
+            "node": "Validate Ticket Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "nodeGroups": []
+}

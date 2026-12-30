@@ -1,0 +1,189 @@
+{
+  "name": "IT Helpdesk - Knowledge Base Setup",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "7e4f3bb5-05e3-4f09-ae2e-bc72e119a4c5",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst articles = [\n  {\n    article_id: \"KB-001\",\n    category: \"Network\",\n    issue_title: \"Unable to connect to Wi-Fi\",\n    symptoms: \"No internet connection, Wi-Fi disconnected or limited connectivity.\",\n    possible_causes: \"Weak signal, incorrect network settings, access point issue or network outage.\",\n    troubleshooting_steps: \"Check Wi-Fi status. Verify airplane mode is off. Reconnect to the approved office network. Check whether other employees are affected.\",\n    recommended_team: \"Network Support\",\n    escalation_guidelines: \"Escalate if multiple employees are affected or connectivity remains unavailable.\"\n  },\n  {\n    article_id: \"KB-002\",\n    category: \"Hardware\",\n    issue_title: \"Laptop not turning on\",\n    symptoms: \"Black screen, no power indicator or device not starting.\",\n    possible_causes: \"Discharged battery, faulty charger or hardware failure.\",\n    troubleshooting_steps: \"Check the power connection. Inspect the charger for visible damage. Use an approved compatible charger if available. Contact IT if the device remains unresponsive.\",\n    recommended_team: \"Hardware Support\",\n    escalation_guidelines: \"Escalate immediately if there is overheating, physical damage or complete device failure.\"\n  },\n  {\n    article_id: \"KB-003\",\n    category: \"Software\",\n    issue_title: \"Application crashing\",\n    symptoms: \"Application freezes, closes unexpectedly or displays errors.\",\n    possible_causes: \"Software bugs, insufficient memory or compatibility issues.\",\n    troubleshooting_steps: \"Save work if possible. Record the error message. Restart the application. Check for approved updates through IT.\",\n    recommended_team: \"Application Support\",\n    escalation_guidelines: \"Escalate if crashes persist or a critical business application becomes unavailable.\"\n  },\n  {\n    article_id: \"KB-004\",\n    category: \"Email\",\n    issue_title: \"Unable to send emails\",\n    symptoms: \"Outgoing messages remain in the Outbox or sending fails.\",\n    possible_causes: \"Connectivity problems, mailbox quota, attachment limits or mail service issues.\",\n    troubleshooting_steps: \"Verify internet connectivity. Check the Outbox and attachment size. Restart the email client. Test through approved webmail.\",\n    recommended_team: \"IT Helpdesk\",\n    escalation_guidelines: \"Escalate if email remains unavailable, work is blocked or several users are affected.\"\n  },\n  {\n    article_id: \"KB-005\",\n    category: \"Account and Access\",\n    issue_title: \"Account locked\",\n    symptoms: \"Login denied, account locked or authentication failure.\",\n    possible_causes: \"Repeated login failures, expired password or account restrictions.\",\n    troubleshooting_steps: \"Verify the username. Check keyboard settings. Use the official password recovery process. Contact IT for identity verification.\",\n    recommended_team: \"Identity and Access Management\",\n    escalation_guidelines: \"Escalate if recovery fails or unauthorized login activity is suspected.\"\n  },\n  {\n    article_id: \"KB-006\",\n    category: \"Printer\",\n    issue_title: \"Printer not responding\",\n    symptoms: \"Print jobs remain queued or printer appears offline.\",\n    possible_causes: \"Connectivity issue, empty paper tray, printer error or driver problem.\",\n    troubleshooting_steps: \"Check printer power. Check paper and toner indicators. Verify the selected printer. Review the print queue without removing other users' jobs.\",\n    recommended_team: \"Hardware Support\",\n    escalation_guidelines: \"Escalate if the printer remains unavailable or requires physical repair.\"\n  },\n  {\n    article_id: \"KB-007\",\n    category: \"Other\",\n    issue_title: \"Suspicious phishing email\",\n    symptoms: \"Unexpected attachments, suspicious links or requests for credentials.\",\n    possible_causes: \"Possible phishing or social engineering attempt.\",\n    troubleshooting_steps: \"Do not click links or open attachments. Do not reply or provide credentials. Report the message through the approved security reporting process.\",\n    recommended_team: \"Security Team\",\n    escalation_guidelines: \"Escalate immediately to the security team if phishing is suspected.\"\n  }\n];\n\nreturn articles.map(article => ({\n  json: {\n    ...article,\n    is_active: true\n  }\n}));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "85669b04-4147-444a-93d4-d56baa14982a",
+      "name": "Generate Knowledge Base Articles"
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "article_id",
+              "keyValue": "=\t{{ $json.article_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {
+            "is_active": false
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "article_id",
+              "displayName": "article_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "issue_title",
+              "displayName": "issue_title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "symptoms",
+              "displayName": "symptoms",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "possible_causes",
+              "displayName": "possible_causes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "troubleshooting_steps",
+              "displayName": "troubleshooting_steps",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recommended_team",
+              "displayName": "recommended_team",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "escalation_guidelines",
+              "displayName": "escalation_guidelines",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "is_active",
+              "displayName": "is_active",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "id": "8699201c-0351-4113-8252-5a702c92b65a",
+      "name": "Store Knowledge Base Articles"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Generate Knowledge Base Articles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Knowledge Base Articles": {
+      "main": [
+        [
+          {
+            "node": "Store Knowledge Base Articles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": []
+}

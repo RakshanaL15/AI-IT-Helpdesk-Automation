@@ -1,0 +1,364 @@
+{
+  "name": "IT Helpdesk - Incident Monitoring",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "d225fcef-80ef-4803-902b-9df2c00d392c",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "id": "64f69f0b-bddb-4477-b753-fc7e8ee633b8",
+      "name": "Retrieve Existing Tickets",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const tickets = $input.all()\n  .map(item => item.json)\n  .filter(ticket =>\n    ticket && Object.keys(ticket).length > 0\n  );\n\nconst windowMs = 30 * 60 * 1000;\n\nconst normalize = value =>\n  String(value ?? '').trim().toLowerCase().replace(/\\s+/g, ' ');\n\nconst sorted = tickets\n  .map(ticket => ({\n    ...ticket,\n    timestamp: Date.parse(ticket.created_at || ticket.createdAt)\n  }))\n  .filter(ticket =>\n    ticket.ticket_id &&\n    normalize(ticket.employee_email) &&\n    normalize(ticket.issue_category) &&\n    normalize(ticket.issue_title) &&\n    Number.isFinite(ticket.timestamp)\n  )\n  .sort((a, b) => a.timestamp - b.timestamp);\n\nconst duplicates = [];\nconst previousTickets = new Map();\n\nfor (const ticket of sorted) {\n\n  const key = JSON.stringify([\n    normalize(ticket.employee_email),\n    normalize(ticket.issue_category),\n    normalize(ticket.issue_title)\n  ]);\n\n  const previous = previousTickets.get(key);\n\n  if (\n    previous &&\n    previous.ticket_id !== ticket.ticket_id &&\n    ticket.timestamp - previous.timestamp <= windowMs\n  ) {\n    duplicates.push({\n      ticket_id: ticket.ticket_id,\n      duplicate_of: previous.ticket_id,\n      issue_title: ticket.issue_title,\n      issue_category: ticket.issue_category,\n      time_difference_minutes: Math.round(\n        (ticket.timestamp - previous.timestamp) / 60000\n      )\n    });\n  }\n\n  previousTickets.set(key, ticket);\n}\n\nreturn [{\n  json: {\n    total_tickets: tickets.length,\n    tickets_checked: sorted.length,\n    tickets_skipped: tickets.length - sorted.length,\n    detection_window_minutes: 30,\n    duplicates_found: duplicates.length > 0,\n    duplicate_count: duplicates.length,\n    duplicate_tickets: duplicates\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "87df0bc4-6517-4e6a-8d7a-f3a5f819cbbe",
+      "name": "Detect Duplicate Tickets"
+    },
+    {
+      "parameters": {
+        "jsCode": "const duplicateReport = $input.first().json;\n\nconst tickets = $('Prepare Monitoring Input')\n  .all().map(item => item.json);\n\nconst now = Date.now();\nconst windowMs = 30 * 60 * 1000;\nconst threshold = 3;\n\nconst normalize = value =>\n  String(value ?? '').trim().toLowerCase().replace(/\\s+/g, ' ');\n\nconst recentTickets = tickets.filter(ticket => {\n\n  const timestamp = Date.parse(\n    ticket.created_at || ticket.createdAt\n  );\n\n  return (\n    Number.isFinite(timestamp) &&\n    timestamp <= now &&\n    now - timestamp <= windowMs &&\n    normalize(ticket.issue_category) === 'network' &&\n    normalize(ticket.employee_email) &&\n    normalize(ticket.issue_title) &&\n    !['closed', 'resolved'].includes(normalize(ticket.status))\n  );\n});\n\nconst groups = new Map();\n\nfor (const ticket of recentTickets) {\n\n  const title = normalize(ticket.issue_title);\n\n  const issueGroup = /\\b(wi[\\s-]?fi|wireless|wlan)\\b/i.test(title)\n    ? 'Wi-Fi related issues'\n    : title;\n\n  if (!groups.has(issueGroup)) {\n    groups.set(issueGroup, []);\n  }\n\n  groups.get(issueGroup).push(ticket);\n}\n\nconst outages = [];\n\nfor (const [issue, records] of groups) {\n\n  const employees = new Set(\n    records.map(ticket => normalize(ticket.employee_email))\n  );\n\n  if (employees.size >= threshold) {\n\n    outages.push({\n      issue_group: issue,\n      category: 'Network',\n      affected_employees: employees.size,\n      ticket_count: records.length,\n      ticket_ids: records.map(ticket => ticket.ticket_id),\n      status: 'Potential Outage',\n      recommended_team: 'Network Support'\n    });\n  }\n}\n\nreturn [{\n  json: {\n    ...duplicateReport,\n    monitoring_time: new Date(now).toISOString(),\n    outage_window_minutes: 30,\n    outage_threshold: threshold,\n    recent_network_tickets: recentTickets.length,\n    potential_outage_detected: outages.length > 0,\n    potential_outage_count: outages.length,\n    potential_outages: outages\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "ee36798e-2aa4-498d-a6ef-4053a3bc819e",
+      "name": "Detect Potential Outages"
+    },
+    {
+      "parameters": {
+        "jsCode": "const testMode = false;\n\nif (!testMode) {\n  return $input.all();\n}\n\nconst now = Date.now();\n\nfunction createTicket(id, employee, title, category, minutesAgo) {\n  return {\n    ticket_id: id,\n    employee_name: employee,\n    employee_email: employee + '@example.com',\n    department: 'Finance',\n    issue_title: title,\n    issue_category: category,\n    status: 'Open',\n    created_at: new Date(\n      now - minutesAgo * 60 * 1000\n    ).toISOString(),\n    test_data: true\n  };\n}\n\nconst tickets = [\n  createTicket('TEST-001', 'employee1', 'Wi-Fi failure', 'Network', 60),\n  createTicket('TEST-002', 'employee1', 'Wi-Fi failure', 'Network', 15),\n  createTicket('TEST-003', 'employee1', 'Wi-Fi failure', 'Network', 10),\n  createTicket('TEST-004', 'employee2', 'Wi-Fi failure', 'Network', 8),\n  createTicket('TEST-005', 'employee3', 'Wi-Fi failure', 'Network', 5),\n  createTicket('TEST-006', 'employee4', 'Application crashing', 'Software', 3)\n];\n\nreturn tickets.map(ticket => ({\n  json: ticket\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "c8288b3a-8b3d-4184-b2ac-9cbee09ba6e1",
+      "name": "Prepare Monitoring Input"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        0
+      ],
+      "id": "9a7de1c7-3bd5-4c7a-a605-8b024f423cf7",
+      "name": "Retrieve Previous Outage Alerts",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const report = $('Detect Potential Outages').first().json;\n\nconst previousAlerts = $input.all()\n  .map(item => item.json)\n  .filter(alert => alert.incident_key);\n\nconst sourceTickets = $('Prepare Monitoring Input').all();\n\nconst testMode = sourceTickets.some(\n  item => item.json.test_data === true\n);\n\nconst mode = testMode ? 'fixture' : 'database';\n\nconst now = Date.now();\nconst cooldownMinutes = 30;\nconst cooldownMs = cooldownMinutes * 60 * 1000;\n\nconst eligible = [];\nlet suppressed = 0;\n\nfor (const outage of report.potential_outages || []) {\n\n  const incidentKey =\n    mode + '|network|' + outage.issue_group.trim().toLowerCase();\n\n  const matchingAlerts = previousAlerts.filter(\n    alert => alert.incident_key === incidentKey\n  );\n\n  const previousTimes = matchingAlerts\n    .map(alert => Date.parse(String(alert.last_alert_at ?? '').trim()))\n    .filter(Number.isFinite);\n\n  const recentlyAlerted = previousTimes.some(\n    timestamp => now - timestamp < cooldownMs\n  );\n\n  if (recentlyAlerted) {\n    suppressed++;\n    continue;\n  }\n\n  eligible.push({\n    alert_required: true,\n    incident_key: incidentKey,\n    issue_group: outage.issue_group,\n    affected_employees: outage.affected_employees,\n    ticket_count: outage.ticket_count,\n    ticket_ids: outage.ticket_ids.join(', '),\n    recommended_team: outage.recommended_team,\n    test_data: testMode,\n    cooldown_minutes: cooldownMinutes\n  });\n}\n\nif (eligible.length === 0) {\n  return [{\n    json: {\n      alert_required: false,\n      potential_outage_count: report.potential_outage_count,\n      suppressed_alert_count: suppressed,\n      cooldown_minutes: cooldownMinutes,\n      message: 'No new outage alert required'\n    }\n  }];\n}\n\nreturn eligible.map(alert => ({\n  json: alert\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        0
+      ],
+      "id": "bf078963-62a3-4022-9cb4-543c9e73060c",
+      "name": "Prepare Outage Alerts"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "6c167327-a732-4d4b-a3a3-a6ce2bd5b737",
+              "leftValue": "={{ $json.alert_required }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1792,
+        0
+      ],
+      "id": "ce19a073-73b4-4443-a529-682ab97767b6",
+      "name": "Check Outage Alert Required"
+    },
+    {
+      "parameters": {
+        "fromEmail": "sender@example.com",
+        "toEmail": "recipient@example.com",
+        "subject": "={{ '[TEST][OUTAGE ALERT] ' + $json.issue_group.replace(/[\\r\\n]/g, ' ') }}",
+        "emailFormat": "text",
+        "text": "={{ `POTENTIAL NETWORK OUTAGE ALERT\n\nMultiple employees have reported similar network issues.\n\nINCIDENT DETAILS\n------------------------------\nIncident Key: ${$json.incident_key}\nIssue Group: ${$json.issue_group}\nReporting Employees: ${$json.affected_employees}\nTotal Related Tickets: ${$json.ticket_count}\nRelated Ticket IDs: ${$json.ticket_ids}\nRecommended Team: ${$json.recommended_team}\n\nMONITORING DETAILS\n------------------------------\nDetection Window: 30 minutes\nAlert Cooldown: ${$json.cooldown_minutes} minutes\nStatus: Potential Outage\n\nACTION REQUIRED\n------------------------------\nInvestigate the reported network issues.\nCheck whether there is a shared network failure.\nReview the related tickets.\nConfirm the outage before taking further action.\n\nRegards,\nAI IT Helpdesk Monitoring System\n\nThis is a test notification.` }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.2,
+      "position": [
+        2016,
+        -96
+      ],
+      "id": "03f8ddaf-bbc0-47b2-9352-66e083845446",
+      "name": "Send Outage Alert",
+      "webhookId": "ff1fd8a8-7ea2-4fb8-ad35-0307813b5671"
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "incident_key",
+              "keyValue": "={{ $('Check Outage Alert Required').item.json.incident_key }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "incident_key": "={{ $('Check Outage Alert Required').item.json.incident_key }}",
+            "issue_group": "={{ $('Check Outage Alert Required').item.json.issue_group }}",
+            "affected_employees": "={{ $('Check Outage Alert Required').item.json.affected_employees }}",
+            "ticket_ids": "={{ $('Check Outage Alert Required').item.json.ticket_ids }}",
+            "last_alert_at": "=  {{ $now.toISO() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "incident_key",
+              "displayName": "incident_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "issue_group",
+              "displayName": "issue_group",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ticket_ids",
+              "displayName": "ticket_ids",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "last_alert_at",
+              "displayName": "last_alert_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "affected_employees",
+              "displayName": "affected_employees",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2240,
+        -96
+      ],
+      "id": "b7f872b2-82e5-4ee4-afb0-eaf0a900293f",
+      "name": "Save Outage Alert History"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Retrieve Existing Tickets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retrieve Existing Tickets": {
+      "main": [
+        [
+          {
+            "node": "Prepare Monitoring Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect Duplicate Tickets": {
+      "main": [
+        [
+          {
+            "node": "Detect Potential Outages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Monitoring Input": {
+      "main": [
+        [
+          {
+            "node": "Detect Duplicate Tickets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect Potential Outages": {
+      "main": [
+        [
+          {
+            "node": "Retrieve Previous Outage Alerts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retrieve Previous Outage Alerts": {
+      "main": [
+        [
+          {
+            "node": "Prepare Outage Alerts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Outage Alerts": {
+      "main": [
+        [
+          {
+            "node": "Check Outage Alert Required",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Outage Alert Required": {
+      "main": [
+        [
+          {
+            "node": "Send Outage Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Outage Alert": {
+      "main": [
+        [
+          {
+            "node": "Save Outage Alert History",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "nodeGroups": []
+}

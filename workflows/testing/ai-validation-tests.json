@@ -1,0 +1,98 @@
+{
+  "name": "IT Helpdesk - AI Validation Tests",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "80df8950-777c-45af-b30a-41fb21f1faee",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{\n  json: {\n    ticket_id: 'QA-AI-001',\n    employee_name: 'Test Employee',\n    issue_title: 'Unable to send emails',\n    issue_category: 'Email',\n    issue_description: 'Outgoing emails are not being sent.',\n    business_impact: 'Work completely blocked',\n    status: 'Open'\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "b64d7ffb-3553-4b88-b474-69fb46fdf87f",
+      "name": "Prepare AI Context"
+    },
+    {
+      "parameters": {
+        "jsCode": "const testCase = 'valid';\n\nconst validResponse = {\n  summary: 'The employee cannot send outgoing emails.',\n  category: 'Email',\n  priority: 'Low',\n  possible_causes: [\n    'Network connectivity issue'\n  ],\n  troubleshooting_steps: [\n    'Check internet connectivity',\n    'Check the email outbox'\n  ],\n  assigned_team: 'IT Helpdesk',\n  escalation_required: false,\n  escalation_reason: ''\n};\n\nconst cases = {\n  valid: JSON.stringify(validResponse),\n\n  invalid_json: '{\"summary\":',\n\n  null_response: 'null',\n\n  array_response: '[]',\n\n  missing_summary: JSON.stringify({\n    ...validResponse,\n    summary: ''\n  }),\n\n  invalid_priority: JSON.stringify({\n    ...validResponse,\n    priority: 'Urgent'\n  }),\n\n  invalid_boolean: JSON.stringify({\n    ...validResponse,\n    escalation_required: 'true'\n  }),\n\n  invalid_list: JSON.stringify({\n    ...validResponse,\n    troubleshooting_steps: 'Check settings'\n  })\n};\n\nif (!Object.hasOwn(cases, testCase)) {\n  throw new Error('Unknown test case');\n}\n\nreturn [{\n  json: {\n    test_case: testCase,\n    text: cases[testCase]\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "7b2ad662-5096-4033-b676-4fc9b0a98c5d",
+      "name": "Mock AI Response"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const raw = $json.text;\n\n// Check whether AI response exists\nif (typeof raw !== 'string') {\n  throw new Error('Missing AI response');\n}\n\n// Remove Markdown code fences\nconst clean = raw.trim()\n  .replace(/^```(?:json)?\\s*/i, '')\n  .replace(/\\s*```$/, '');\n\n// Safely parse JSON\nlet ai;\n\ntry {\n  ai = JSON.parse(clean);\n} catch {\n  throw new Error(\n    'AI validation failed: Response is not valid JSON'\n  );\n}\n\n// Ensure response is a JSON object\nif (\n  ai === null ||\n  typeof ai !== 'object' ||\n  Array.isArray(ai)\n) {\n  throw new Error(\n    'AI validation failed: Expected a JSON object'\n  );\n}\n\n// Retrieve original ticket\nconst ticket = $('Prepare AI Context').first().json;\n\n// Allowed priority levels\nconst validPriorities = [\n  'Low',\n  'Medium',\n  'High',\n  'Critical'\n];\n\n// Validate and normalize required text fields\nconst textFields = [\n  'summary',\n  'category',\n  'assigned_team'\n];\n\nfor (const field of textFields) {\n  if (\n    typeof ai[field] !== 'string' ||\n    !ai[field].trim()\n  ) {\n    throw new Error('Invalid AI field: ' + field);\n  }\n\n  ai[field] = ai[field].trim();\n}\n\n// Validate priority\nif (!validPriorities.includes(ai.priority)) {\n  throw new Error('Invalid AI priority');\n}\n\n// Validate arrays\nfor (const field of [\n  'possible_causes',\n  'troubleshooting_steps'\n]) {\n  if (\n    !Array.isArray(ai[field]) ||\n    !ai[field].every(value => typeof value === 'string')\n  ) {\n    throw new Error('Invalid AI list: ' + field);\n  }\n}\n\n// Validate escalation decision\nif (typeof ai.escalation_required !== 'boolean') {\n  throw new Error('Invalid escalation decision');\n}\n\n// Define business priority rules\nconst minimumPriority = {\n  'Minor inconvenience': 'Low',\n  'Work partially blocked': 'Medium',\n  'Work completely blocked': 'High',\n  'Multiple employees affected': 'High'\n};\n\nconst minimum =\n  minimumPriority[ticket.business_impact] || 'High';\n\n// Enforce minimum priority\nconst priority = validPriorities[Math.max(\n  validPriorities.indexOf(minimum),\n  validPriorities.indexOf(ai.priority)\n)];\n\n// Apply escalation rules\nconst escalationRequired =\n  ai.escalation_required ||\n  ['High', 'Critical'].includes(priority) ||\n  ai.assigned_team === 'Security Team';\n\n// Generate escalation reason\nlet escalationReason = 'No escalation required';\n\nif (escalationRequired) {\n  escalationReason =\n    ai.escalation_required &&\n    typeof ai.escalation_reason === 'string' &&\n    ai.escalation_reason.trim()\n      ? ai.escalation_reason.trim()\n      : 'Escalation required by routing policy or AI recommendation.';\n}\n\n// Return validated ticket\nreturn {\n  json: {\n    ...ticket,\n    ai_summary: ai.summary,\n    ai_category: ai.category,\n    priority,\n    possible_causes: ai.possible_causes,\n    troubleshooting_steps: ai.troubleshooting_steps,\n    recommended_team: ai.assigned_team,\n    escalation_required: escalationRequired,\n    escalation_reason: escalationReason,\n    ai_analyzed: true\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "4a96f122-a50d-4b2b-82a1-f94871764465",
+      "name": "Validate AI Response"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Prepare AI Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare AI Context": {
+      "main": [
+        [
+          {
+            "node": "Mock AI Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mock AI Response": {
+      "main": [
+        [
+          {
+            "node": "Validate AI Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": []
+}

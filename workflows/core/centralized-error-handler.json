@@ -1,0 +1,207 @@
+{
+  "name": "IT Helpdesk - Centralized Error Handlinger",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "25ca280a-2bb9-4080-8857-772a6387ee9b",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const data = $json;\n\nconst execution = data.execution ?? {};\nconst workflow = data.workflow ?? {};\n\nconst failedNode = execution.lastNodeExecuted\n  || data.trigger?.error?.node?.name\n  || 'Unknown';\n\nlet errorType = 'Workflow Error';\nlet errorSummary = 'Workflow execution failed. Review execution history.';\n\n// Classify the error without storing raw error messages\nif (failedNode === 'Validate Form Input') {\n  errorType = 'Input Validation Error';\n  errorSummary = 'Submitted ticket failed input validation.';\n}\n\nelse if (failedNode === 'Validate AI Response') {\n  errorType = 'AI Validation Error';\n  errorSummary = 'AI response failed validation.';\n}\n\nelse if (failedNode === 'Analyze IT Complaint') {\n  errorType = 'AI Processing Error';\n  errorSummary = 'AI complaint analysis failed.';\n}\n\nelse if (/^(Store|Retrieve|Update|Save)\\b/i.test(failedNode)) {\n  errorType = 'Database Error';\n  errorSummary = 'Database operation failed.';\n}\n\nelse if (/^(Send|Notify)\\b/i.test(failedNode)) {\n  errorType = 'Notification Error';\n  errorSummary = 'Notification delivery failed.';\n}\n\nreturn {\n  json: {\n    workflow_name: workflow.name || 'Unknown',\n    execution_id: String(execution.id ?? 'Unavailable'),\n    failed_node: failedNode,\n    error_type: errorType,\n    error_summary: errorSummary,\n    execution_mode: execution.mode \n      || data.trigger?.mode \n      || 'Unknown',\n    logged_at: new Date().toISOString(),\n    test_data: data.test_data === true ||\n      workflow.name === 'IT Helpdesk - Error Handler Integration Test'\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "a72df250-07c5-4ccd-9e1f-ec9f038b3ef1",
+      "name": "Prepare Error Log"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "test_data": "={{ $json.test_data }}",
+            "workflow_name": "={{ $json.workflow_name }}",
+            "execution_id": "={{ $json.execution_id }}",
+            "failed_node": "={{ $json.failed_node }}",
+            "error_type": "={{ $json.error_type }}",
+            "error_summary": "={{ $json.error_summary }}",
+            "execution_mode": "={{ $json.execution_mode }}",
+            "logged_at": "={{ $json.logged_at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "workflow_name",
+              "displayName": "workflow_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "failed_node",
+              "displayName": "failed_node",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "error_type",
+              "displayName": "error_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "error_summary",
+              "displayName": "error_summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "execution_mode",
+              "displayName": "execution_mode",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "logged_at",
+              "displayName": "logged_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "test_data",
+              "displayName": "test_data",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "id": "ed3a5fc5-7570-449f-b5f2-8f43fbd3aacc",
+      "name": "Save Error Log"
+    },
+    {
+      "parameters": {
+        "fromEmail": "sender@example.com",
+        "toEmail": "recipient@example.com",
+        "subject": "={{ '[TEST] IT Helpdesk - System Error - ' + $json.error_type }}",
+        "emailFormat": "text",
+        "text": "={{ `IT HELPDESK - SYSTEM ERROR ALERT\n\nDear IT Administrator,\n\nA workflow failure has been recorded.\n\nWorkflow: ${$json.workflow_name}\nExecution ID: ${$json.execution_id}\nFailed Node: ${$json.failed_node}\nError Type: ${$json.error_type}\nError Summary: ${$json.error_summary}\nExecution Mode: ${$json.execution_mode}\nLog ID: ${$json.id}\nTest Data: ${$json.test_data ? 'Yes' : 'No'}\nLogged At: ${new Date($json.logged_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST\n\nRecommended Action:\n1. Review the workflow execution history.\n2. Investigate the failed node.\n3. Resolve the issue before retrying.\n\nThis is an automated notification.\n\nAI-Powered IT Helpdesk Automation` }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "da9404f9-e76b-4e5f-8fde-7e4129618c99",
+      "name": "Send Admin Error Alert",
+      "webhookId": "5981929d-1965-4b32-b28b-22723f06b76b"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Prepare Error Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Error Log": {
+      "main": [
+        [
+          {
+            "node": "Save Error Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Error Log": {
+      "main": [
+        [
+          {
+            "node": "Send Admin Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": []
+}

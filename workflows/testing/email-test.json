@@ -1,0 +1,54 @@
+{
+  "name": "IT Helpdesk - Email Test",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "53f225ef-5c7a-4819-8f09-bc0dc653fafb",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "fromEmail": "sender@example.com",
+        "toEmail": "recipient@example.com",
+        "subject": "AI IT Helpdesk - SMTP Test",
+        "html": "<h2>AI-Powered IT Helpdesk</h2>\n\n<p>Hello,</p>\n\n<p>This is a test email from our AI-Powered IT Helpdesk automation system.</p>\n\n<p>Gmail SMTP integration is working successfully.</p>\n\n<hr>\n\n<p><b>Project:</b> AI-Powered IT Helpdesk Automation</p>\n<p><b>Platform:</b> n8n</p>\n<p><b>Purpose:</b> Email Notification Test</p>\n\n<hr>\n\n<p>Regards,<br>\nAI IT Helpdesk System</p>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "5217f33c-5e68-4df5-90de-a0c50e1379c6",
+      "name": "Send an Email",
+      "webhookId": "ce4ed89e-2a57-449d-86b7-81a1fb74998b"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Send an Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": []
+}

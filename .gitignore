@@ -1,0 +1,72 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+secrets.json
+credentials/
+secrets/
+
+# Local n8n data
+.n8n/
+n8n-data/
+n8n_data/
+
+# Local databases
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+*.sqlite-wal
+*.sqlite-shm
+
+# Backups and private exports
+backups/
+backup/
+private/
+raw-exports/
+unsanitized/
+*.bak
+*.backup
+
+# Logs and execution records
+logs/
+*.log
+execution-data/
+
+# Temporary files
+*.tmp
+*.temp
+*.swp
+*.zip
+*.tar
+*.tar.gz
+
+# Node.js
+node_modules/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# IDE configuration
+.vscode/
+.idea/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Private screenshots and recordings
+screenshots/raw/
+screenshots/private/
+demo/raw/
+demo/private/

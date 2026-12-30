@@ -1,0 +1,136 @@
+{
+  "name": "IT Helpdesk - Reports and Analytics",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "49fecc81-23bc-440d-aa92-a396f7aceeb5",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "id": "419e5c27-044d-4cff-bcca-bbdd199575fd",
+      "name": "Retrieve All Tickets",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const tickets = $input.all()\n  .map(item => item.json)\n  .filter(ticket => String(ticket.ticket_id ?? '').trim());\n\n// Count tickets grouped by a particular field\nfunction countBy(field) {\n  const counts = new Map();\n\n  for (const ticket of tickets) {\n    const value = String(ticket[field] ?? '').trim() || 'Unknown';\n\n    counts.set(value, (counts.get(value) || 0) + 1);\n  }\n\n  return Object.fromEntries(counts);\n}\n\n// Calculate overall statistics\nconst totalTickets = tickets.length;\n\nconst aiAnalyzed = tickets.filter(\n  ticket => ticket.ai_analyzed === true\n).length;\n\nconst escalationRequired = tickets.filter(\n  ticket => ticket.escalation_required === true\n).length;\n\nconst resolvedTickets = tickets.filter(\n  ticket => ['resolved', 'closed'].includes(\n    String(ticket.status ?? '').trim().toLowerCase()\n  )\n).length;\n\nconst aiAnalysisRate = totalTickets > 0\n  ? Number(((aiAnalyzed / totalTickets) * 100).toFixed(2))\n  : 0;\n\n// Return the management statistics\nreturn [{\n  json: {\n    report_title: 'IT Helpdesk Management Report',\n    report_generated_at: new Date().toISOString(),\n    report_period: 'All stored tickets',\n\n    total_tickets: totalTickets,\n    resolved_tickets: resolvedTickets,\n    not_marked_resolved: totalTickets - resolvedTickets,\n\n    ai_analyzed_tickets: aiAnalyzed,\n    ai_not_analyzed_tickets: totalTickets - aiAnalyzed,\n    ai_analysis_rate: aiAnalysisRate,\n\n    escalation_required_tickets: escalationRequired,\n\n    status_breakdown: countBy('status'),\n    priority_breakdown: countBy('priority'),\n    category_breakdown: countBy('issue_category'),\n    department_breakdown: countBy('department'),\n    team_breakdown: countBy('assigned_to')\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "31251bdd-0ba4-43b0-bc93-ab13dd1a52fb",
+      "name": "Calculate Ticket Statistics"
+    },
+    {
+      "parameters": {
+        "fromEmail": "sender@example.com",
+        "toEmail": "recipient@example.com",
+        "subject": "={{ $json.email_subject }}",
+        "html": "={{ $json.email_html }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        0
+      ],
+      "id": "6b8bde33-cfa5-4256-950c-3175fb6aeb89",
+      "name": "Send Management Report",
+      "webhookId": "5aec2735-0c37-4847-b1b6-e33158b93a8f"
+    },
+    {
+      "parameters": {
+        "jsCode": "const report = $input.first().json;\n\n// Escape dynamic values for safe HTML rendering\nfunction escapeHtml(value) {\n  return String(value ?? '').replace(\n    /[&<>\"']/g,\n    char => ({\n      '&': '&amp;',\n      '<': '&lt;',\n      '>': '&gt;',\n      '\"': '&quot;',\n      \"'\": '&#39;'\n    })[char]\n  );\n}\n\n// Generate an HTML table for each breakdown\nfunction createTable(title, data) {\n  const rows = Object.entries(data ?? {})\n    .sort((a, b) => b[1] - a[1])\n    .map(([name, count]) => `\n      <tr>\n        <td style=\"padding:10px;border:1px solid #ddd;\">\n          ${escapeHtml(name)}\n        </td>\n        <td style=\"padding:10px;border:1px solid #ddd;\">\n          ${escapeHtml(count)}\n        </td>\n      </tr>\n    `).join('');\n\n  return `\n    <h3 style=\"color:#1e3a5f;\">\n      ${escapeHtml(title)}\n    </h3>\n    <table style=\"width:100%;border-collapse:collapse;\">\n      <tr style=\"background:#1e3a5f;color:white;\">\n        <th style=\"padding:10px;text-align:left;\">\n          ${escapeHtml(title)}\n        </th>\n        <th style=\"padding:10px;text-align:left;\">\n          Ticket Count\n        </th>\n      </tr>\n      ${rows || '<tr><td colspan=\"2\">No tickets</td></tr>'}\n    </table>\n  `;\n}\n\n// Format the report generation time\nconst reportDate = new Date(\n  report.report_generated_at\n).toLocaleString('en-IN', {\n  timeZone: 'Asia/Kolkata'\n});\n\n// Build the HTML report\nconst html = `\n<div style=\"font-family:Arial,sans-serif;\n            max-width:800px;margin:auto;color:#333;\">\n\n  <div style=\"background:#1e3a5f;color:white;padding:24px;\">\n    <h1>IT Helpdesk Management Report</h1>\n    <p>AI-Powered IT Helpdesk Automation</p>\n  </div>\n\n  <p><b>Generated:</b> ${escapeHtml(reportDate)} IST</p>\n  <p><b>Report Period:</b>\n    ${escapeHtml(report.report_period)}</p>\n\n  <h2>Executive Summary</h2>\n\n  ${createTable('Overview', {\n    'Total Tickets': report.total_tickets,\n    'Resolved / Closed Tickets': report.resolved_tickets,\n    'Not Marked Resolved': report.not_marked_resolved,\n    'AI Analyzed': report.ai_analyzed_tickets,\n    'Not AI Analyzed': report.ai_not_analyzed_tickets,\n    'Escalation Required': report.escalation_required_tickets\n  })}\n\n  <h3>AI Analysis Coverage: \n    ${escapeHtml(report.ai_analysis_rate)}%\n  </h3>\n\n  ${createTable('Ticket Status', report.status_breakdown)}\n\n  ${createTable('Priority', report.priority_breakdown)}\n\n  ${createTable('Issue Category', report.category_breakdown)}\n\n  ${createTable('Department', report.department_breakdown)}\n\n  ${createTable('Assigned Team', report.team_breakdown)}\n\n  <hr>\n\n  <p>Generated by the AI IT Helpdesk Reporting System.</p>\n\n  <p style=\"color:#777;font-size:12px;\">\n    This is a test management report containing sample ticket\n    statistics. No individual employee details are included.\n  </p>\n\n</div>\n`;\n\nreturn [{\n  json: {\n    ...report,\n    email_subject: '[TEST] IT Helpdesk Management Report',\n    email_html: html\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "bec660b7-3bd4-4878-bf9f-9d1f02c9b986",
+      "name": "Generate Management Report"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Retrieve All Tickets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retrieve All Tickets": {
+      "main": [
+        [
+          {
+            "node": "Calculate Ticket Statistics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Ticket Statistics": {
+      "main": [
+        [
+          {
+            "node": "Generate Management Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Management Report": {
+      "main": [
+        [
+          {
+            "node": "Send Management Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "nodeGroups": []
+}
